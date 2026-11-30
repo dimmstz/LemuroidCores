@@ -68,6 +68,27 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Restore pinned PCSX2 patch archive
+        working-directory: upstream/EmuCoreX
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/cpp/PCSX2/bin/resources
+          curl --fail --location --retry 3 \
+            https://github.com/PCSX2/pcsx2_patches/releases/download/latest/patches.zip \
+            --output app/src/main/cpp/PCSX2/bin/resources/patches.zip
+          echo "bb21a32a32d6d817252e28217647db536a85894ada3db77913929c7283a4b459  app/src/main/cpp/PCSX2/bin/resources/patches.zip" | sha256sum --check
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          s = p.read_text()
+          old = "aa14a46908c1114e0c0f1c06accbfa7efc83c1768fb501699e043cbdb1af797f"
+          new = "bb21a32a32d6d817252e28217647db536a85894ada3db77913929c7283a4b459"
+          if old not in s:
+              raise SystemExit("Expected upstream patch digest was not found.")
+          p.write_text(s.replace(old, new, 1))
+          PY
+
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
