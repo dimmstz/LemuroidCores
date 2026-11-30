@@ -1,0 +1,90 @@
+name: EmuCoreX native validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emucorex-native-validation
+  cancel-in-progress: true
+
+jobs:
+  build-arm64:
+    name: Build PCSX2 Android core (4K + 16K)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout pinned EmuCoreX source
+        uses: actions/checkout@v4
+        with:
+          repository: sashkinbro/EmuCoreX
+          ref: 8baf362906ffb2df2e3a336b71a78ba449dc5c2f
+          path: upstream/EmuCoreX
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android build tools
+        run: |
+          sdkmanager --install \
+            "platforms;android-37-ext2" \
+            "ndk;29.0.14206865" \
+            "cmake;3.22.1"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Normalize the upstream PCSX2 directory case
+        working-directory: upstream/EmuCoreX
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d app/src/main/cpp/pcsx2
+          test ! -e app/src/main/cpp/PCSX2
+          cp -a app/src/main/cpp/pcsx2 app/src/main/cpp/PCSX2
+          test -f app/src/main/cpp/PCSX2/pcsx2/VMManager.h
+          test -f app/src/main/cpp/PCSX2/3rdparty/libs/libjpeg.a
+          test -f app/src/main/cpp/ARM_ANDROID/third_party/oaknut/include/oaknut/oaknut.hpp
+          sha256sum app/src/main/cpp/PCSX2/pcsx2/Achievements.cpp
+          echo "PCSX2 source path normalized for this isolated CI workspace."
+
+      - name: Build 4 KiB page-size native core
+        working-directory: upstream/EmuCoreX
+        run: ./gradlew --no-daemon --stacktrace :app:externalNativeBuildRelease
+
+      - name: Build 16 KiB page-size native core
+        working-directory: upstream/EmuCoreX
+        run: ./gradlew --no-daemon --stacktrace :app:buildEmucore16k
+
+      - name: Collect native libraries
+        working-directory: upstream/EmuCoreX
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p native-artifacts
+          core4k="$(find app/build/.cxx -type f -name 'libemucore_4k.so' -print -quit)"
+          test -n "$core4k"
+          core16k="app/build/native-secondary/16k/obj/arm64-v8a/libemucore_16k.so"
+          test -f "$core16k"
+          cp "$core4k" native-artifacts/
+          cp "$core16k" native-artifacts/
+          file native-artifacts/*.so
+          sha256sum native-artifacts/*.so
+          ls -lh native-artifacts/
+
+      - name: Upload ARM64 native build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: emucorex-native-arm64-${{ github.run_number }}
+          path: upstream/EmuCoreX/native-artifacts/*.so
+          if-no-files-found: error
+          retention-days: 7
