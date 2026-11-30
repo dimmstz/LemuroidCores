@@ -1,0 +1,74 @@
+# EmuCoreX native PS2 integration — engineering notes
+
+Status: research checkpoint only. This document does not claim that an EmuCoreX core has been ported or that a playable build exists.
+
+## Target
+
+Integrate the EmuCoreX/PCSX2 Android runtime into Lemuroid as a first-class PS2 execution backend, while retaining the existing ARMSX2 backend as a selectable fallback. The intended LemuroidCores module name is `lemuroid_core_emucorex`.
+
+## Source pin audited
+
+- Repository: https://github.com/sashkinbro/EmuCoreX
+- Audited branch: `main`
+- Audited commit: `8baf362906ffb2df2e3a336b71a78ba449dc5c2f`
+- Android native build entry: `app/src/main/cpp/ARM_ANDROID/CMakeLists.txt`
+- Android runtime API: `app/src/main/cpp/ARM_ANDROID/include/emucorex/android_runtime.h`
+- PCSX2 bridge: `app/src/main/cpp/ARM_ANDROID/src/runtime/upstream_vm_bridge.cpp`
+
+Do not track a moving upstream branch in a release build. Any vendored source or submodule must be pinned to an immutable commit and reviewed for license notices.
+
+## Findings that affect the port
+
+1. EmuCoreX is not a Libretro core. Its Android runtime exposes an application-specific C++ API and JNI integration.
+2. The runtime owns VM lifecycle and threading: initialize, start VM, pause, resume, shutdown, change disc, save/load state, and pad input.
+3. Rendering is coupled to Android native-window/surface lifecycle. The runtime exposes `SetNativeSurface` and `ClearSurface`, including a surface-generation value.
+4. The bridge also exposes settings, performance metrics, memory-card operations, and game metadata. These need a Lemuroid-owned adapter rather than a copied EmuCoreX Compose/UI layer.
+5. The CMake entry requires a separate clean PCSX2 checkout at `app/src/main/cpp/PCSX2`, plus Oaknut headers and PCSX2 third-party dependencies. It verifies selected PCSX2 v2.8.0 files by SHA-256 and configures Vulkan/OpenGL for Android.
+6. The EmuCoreX repository contains adapted PCSX2 sources and Android integration code, but the clean upstream PCSX2 checkout and native third-party dependency layout must be resolved explicitly. A source copy of the Android bridge alone is insufficient.
+7. The existing ARMSX2 module is a Play Dynamic Feature module carrying a Libretro shared library. Reusing its Libretro loader for EmuCoreX would be incorrect.
+
+## Required integration design
+
+### Native layer
+
+- Vendor or fetch the exact PCSX2 source revision required by the audited EmuCoreX CMake configuration.
+- Reconcile EmuCoreX's adapted PCSX2 files with the clean upstream PCSX2 tree using the upstream commit and file-hash checks as guardrails.
+- Build an Android ARM64 shared library with a dedicated JNI boundary owned by this project.
+- Keep the runtime independent of EmuCoreX's application package, Compose UI, Firebase, and app-specific callbacks.
+- Implement deterministic surface attach/detach, VM start/stop, pause/resume, audio routing, controller input, and error reporting.
+- Keep BIOS and game images user-provided; do not bundle copyrighted firmware or game data.
+
+### Lemuroid adapter
+
+- Implement a dedicated dynamic-feature module, separate from `lemuroid_core_armsx2`.
+- Integrate a PS2 session route in the Lemuroid app because the current Libretro core contract cannot directly represent this runtime.
+- Map Lemuroid game launch, activity lifecycle, display surface, audio focus, controller events, and save-state actions to the native runtime.
+- Preserve ARMSX2 as a fallback and avoid changing other systems.
+- Add explicit capability checks so unsupported devices fail gracefully instead of crashing.
+
+### Device profiles
+
+Profiles are policy presets, not promises of a fixed frame rate:
+
+- **Leve:** native resolution, conservative renderer defaults, reduced optional effects, bounded background work.
+- **Equilíbrio:** balanced internal resolution and graphics settings.
+- **Pesado:** higher rendering quality and optional enhancements when the GPU/thermal budget allows.
+
+Detect Adreno and Mali using Android GPU/device capabilities, but retain a safe fallback for unknown GPUs. The Galaxy M23 (Snapdragon 750G / Adreno 619) must be treated as a low-to-mid-range compatibility target; 60 FPS cannot be guaranteed across PS2 titles.
+
+## Port sequence and acceptance gates
+
+1. **Dependency closure:** identify exact PCSX2 source commit, all required submodules/third-party libraries, generated resources, and license obligations. No integration code until the dependency graph is reproducible.
+2. **Standalone native build:** produce the ARM64 native library in a minimal Android test harness, without EmuCoreX's app UI.
+3. **Runtime validation:** boot BIOS and one legally dumped game; verify surface recreation, audio, touch/gamepad input, pause/resume, and clean shutdown.
+4. **Lemuroid session adapter:** integrate launch and lifecycle into Lemuroid without routing through Libretro.
+5. **Regression:** verify ARMSX2 and non-PS2 systems are unchanged.
+6. **Performance:** profile CPU/GPU/memory and thermals on Mali and Adreno devices; only then tune the three profiles.
+7. **Release:** build APK/AAB, run install/launch smoke tests, and publish only after the above gates pass.
+
+## Current status
+
+- This branch is a planning checkpoint.
+- No native source has been copied or compiled.
+- No EmuCoreX JNI bridge has been integrated into Lemuroid.
+- No APK/AAB, tag, or release has been produced.
