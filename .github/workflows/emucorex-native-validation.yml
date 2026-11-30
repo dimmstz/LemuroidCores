@@ -96,12 +96,11 @@ jobs:
           source_dir="app/src/main/cpp/pcsx2"
           target_dir="app/src/main/cpp/PCSX2"
           test -d "$source_dir"
-          if [[ -e "$target_dir" ]]; then
-            echo "Unexpected existing target path: $target_dir"
-            find app/src/main/cpp -maxdepth 1 -mindepth 1 -printf '%f\\n'
-            exit 1
-          fi
-          cp -a "$source_dir" "$target_dir"
+          # The patch-restore step creates PCSX2/bin/resources before this step.
+          # Merge the lowercase upstream source tree into that directory so the
+          # downloaded patches are preserved while Linux gets the expected case.
+          mkdir -p "$target_dir"
+          cp -a "$source_dir/." "$target_dir/"
           required_files=(
             "$target_dir/pcsx2/VMManager.h"
             "$target_dir/pcsx2/Achievements.cpp"
