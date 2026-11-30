@@ -96,11 +96,14 @@ jobs:
           source_dir="app/src/main/cpp/pcsx2"
           target_dir="app/src/main/cpp/PCSX2"
           test -d "$source_dir"
-          # The patch-restore step creates PCSX2/bin/resources before this step.
-          # Merge the lowercase upstream source tree into that directory so the
-          # downloaded patches are preserved while Linux gets the expected case.
+          # Preserve the verified archive: copying the upstream lowercase tree
+          # would otherwise overwrite it with the stale bundled patches.zip.
+          patches_archive="$target_dir/bin/resources/patches.zip"
+          cp "$patches_archive" /tmp/emucorex-patches.zip
           mkdir -p "$target_dir"
           cp -a "$source_dir/." "$target_dir/"
+          cp /tmp/emucorex-patches.zip "$patches_archive"
+          echo "bb21a32a32d6d817252e28217647db536a85894ada3db77913929c7283a4b459  $patches_archive" | sha256sum --check
           required_files=(
             "$target_dir/pcsx2/VMManager.h"
             "$target_dir/pcsx2/Achievements.cpp"
