@@ -127,7 +127,7 @@ jobs:
 
       - name: Build 4 KiB page-size native core
         working-directory: upstream/EmuCoreX
-        run: ./gradlew --no-daemon --stacktrace :app:externalNativeBuildRelease
+        run: bash ./gradlew --no-daemon --stacktrace :app:externalNativeBuildRelease
 
       - name: Build 16 KiB page-size native core
         working-directory: upstream/EmuCoreX
