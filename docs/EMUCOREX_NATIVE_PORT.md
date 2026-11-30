@@ -24,7 +24,7 @@ Do not track a moving upstream branch in a release build. Any vendored source or
 3. Rendering is coupled to Android native-window/surface lifecycle. The runtime exposes `SetNativeSurface` and `ClearSurface`, including a surface-generation value.
 4. The bridge also exposes settings, performance metrics, memory-card operations, and game metadata. These need a Lemuroid-owned adapter rather than a copied EmuCoreX Compose/UI layer.
 5. The CMake entry requires a separate clean PCSX2 checkout at `app/src/main/cpp/PCSX2`, plus Oaknut headers and PCSX2 third-party dependencies. It verifies selected PCSX2 v2.8.0 files by SHA-256 and configures Vulkan/OpenGL for Android.
-6. The EmuCoreX repository contains adapted PCSX2 sources and Android integration code, but the clean upstream PCSX2 checkout and native third-party dependency layout must be resolved explicitly. A source copy of the Android bridge alone is insufficient.
+6. The EmuCoreX repository does contain the full vendored PCSX2 source tree under `app/src/main/cpp/pcsx2` (lowercase), and `.gitmodules` is empty. However, the Android CMake and Gradle files refer to `app/src/main/cpp/PCSX2` (uppercase). On case-sensitive Linux/Android build hosts these paths do not resolve as written. The port must normalize this path in our own vendored layout or apply a reviewed upstream fix before attempting a build. Do not assume the source tree is absent.
 7. The existing ARMSX2 module is a Play Dynamic Feature module carrying a Libretro shared library. Reusing its Libretro loader for EmuCoreX would be incorrect.
 
 ## Required integration design
@@ -66,9 +66,22 @@ Detect Adreno and Mali using Android GPU/device capabilities, but retain a safe 
 6. **Performance:** profile CPU/GPU/memory and thermals on Mali and Adreno devices; only then tune the three profiles.
 7. **Release:** build APK/AAB, run install/launch smoke tests, and publish only after the above gates pass.
 
+## Additional audit: source-tree path blocker
+
+At audited commit `8baf362906ffb2df2e3a336b71a78ba449dc5c2f`:
+
+- The complete PCSX2 tree is present at `app/src/main/cpp/pcsx2/` (lowercase).
+- `app/src/main/cpp/ARM_ANDROID/CMakeLists.txt` defaults `PCSX2_UPSTREAM_DIR` to `../PCSX2` (uppercase) and checks for `pcsx2/VMManager.h` below that directory.
+- `app/src/main/cpp/CMakeLists.txt` adds the Android subdirectory but does not normalize the directory name.
+- `app/build.gradle.kts` also references `src/main/cpp/PCSX2/...` for SDL ProGuard rules, PCSX2 assets, and SDL Java sources.
+- `app/src/main/cpp/pcsx2/.gitmodules` is empty; the vendored tree is not populated by a submodule.
+
+This is a case-sensitive path mismatch and must be resolved before trusting a Linux CI build of the upstream project. The integration should use a controlled source staging step or a minimal reviewed path correction; do not blindly rename large source trees or alter upstream history.
+
 ## Current status
 
-- This branch is a planning checkpoint.
-- No native source has been copied or compiled.
+- This branch remains a research/engineering checkpoint.
+- The PCSX2 source and Android overlay have been located and pinned for review.
+- No native source has been copied into Lemuroid or compiled.
 - No EmuCoreX JNI bridge has been integrated into Lemuroid.
 - No APK/AAB, tag, or release has been produced.
