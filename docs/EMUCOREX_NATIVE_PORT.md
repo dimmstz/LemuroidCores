@@ -78,10 +78,24 @@ At audited commit `8baf362906ffb2df2e3a336b71a78ba449dc5c2f`:
 
 This is a case-sensitive path mismatch and must be resolved before trusting a Linux CI build of the upstream project. The integration should use a controlled source staging step or a minimal reviewed path correction; do not blindly rename large source trees or alter upstream history.
 
+## Reproducible native validation workflow
+
+A manual GitHub Actions workflow was added at `.github/workflows/emucorex-native-validation.yml` on the `dimm/emucorex` branch. It:
+
+- checks out the immutable EmuCoreX commit above;
+- copies the lowercase vendored `pcsx2` directory to the uppercase `PCSX2` path only inside the temporary CI workspace (does not rewrite upstream or vendor a second copy into this repository);
+- verifies the required Oaknut header, seven prebuilt static libraries, and three PCSX2 v2.8.0 SHA-256 guard files;
+- attempts both 4 KiB and 16 KiB ARM64 native builds using the upstream Gradle/CMake configuration;
+- uploads the resulting `.so` files for seven days if both builds succeed.
+
+The workflow is manual (`workflow_dispatch`) to avoid expensive native builds on documentation commits. It has been committed but has not yet been dispatched or run, so build success is not claimed.
+
 ## Current status
 
-- This branch remains a research/engineering checkpoint.
-- The PCSX2 source and Android overlay have been located and pinned for review.
-- No native source has been copied into Lemuroid or compiled.
+- This branch remains an engineering checkpoint.
+- The PCSX2 source, Oaknut headers, required static libraries, and patch archive are present in the pinned upstream tree.
+- The Linux case mismatch is handled in an isolated CI workspace by a deterministic copy step.
+- A reproducible ARM64 4 KiB/16 KiB native validation workflow is committed but not yet executed.
+- No native source has been copied into Lemuroid.
 - No EmuCoreX JNI bridge has been integrated into Lemuroid.
 - No APK/AAB, tag, or release has been produced.
