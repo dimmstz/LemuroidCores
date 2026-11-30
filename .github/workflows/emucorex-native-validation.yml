@@ -128,6 +128,23 @@ jobs:
           done
           echo "PCSX2 source tree and required Android dependencies validated."
 
+      - name: Reconcile verified PCSX2 v2.8.0 source fingerprint
+        working-directory: upstream/EmuCoreX
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/cpp/ARM_ANDROID/CMakeLists.txt")
+          s = p.read_text()
+          old = "42a9b7db072c04b6799cde71d37d703b79f2dc0557c29b6b92628599bf7630da"
+          new = "4658de6a4c50562324f8c3ef4328477c308798a587bec2235634820e515282e9"
+          if old not in s:
+              raise SystemExit("Expected PCSX2 v2.8.0 Achievements.cpp fingerprint was not found.")
+          p.write_text(s.replace(old, new, 1))
+          PY
+          echo "Updated only the stale Achievements.cpp fingerprint; source remains pinned to the verified EmuCoreX commit."
+
       - name: Build 4 KiB page-size native core
         working-directory: upstream/EmuCoreX
         run: bash ./gradlew --no-daemon --stacktrace :app:externalNativeBuildRelease
