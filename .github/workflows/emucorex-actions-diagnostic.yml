@@ -1,0 +1,22 @@
+name: EmuCoreX Actions diagnostic
+
+on:
+  push:
+    branches:
+      - dimm/emucorex
+    paths:
+      - .github/workflows/emucorex-actions-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actions-smoke-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Confirm GitHub Actions runner
+        run: |
+          echo "GitHub Actions runner started successfully."
+          echo "Branch: ${GITHUB_REF_NAME}"
+          echo "Commit: ${GITHUB_SHA}"
