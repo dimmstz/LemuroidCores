@@ -92,19 +92,38 @@ jobs:
         working-directory: upstream/EmuCoreX
         shell: bash
         run: |
-          set -euo pipefail
-          test -d app/src/main/cpp/pcsx2
-          test ! -e app/src/main/cpp/PCSX2
-          cp -a app/src/main/cpp/pcsx2 app/src/main/cpp/PCSX2
-          test -f app/src/main/cpp/PCSX2/pcsx2/VMManager.h
-          for library in libjpeg.a libpng16.a libpcap.a libcrypto.a libssl.a libnghttp2.a libcurl.a; do
-            test -f "app/src/main/cpp/PCSX2/3rdparty/libs/$library"
+          set -euxo pipefail
+          source_dir="app/src/main/cpp/pcsx2"
+          target_dir="app/src/main/cpp/PCSX2"
+          test -d "$source_dir"
+          if [[ -e "$target_dir" ]]; then
+            echo "Unexpected existing target path: $target_dir"
+            find app/src/main/cpp -maxdepth 1 -mindepth 1 -printf '%f\\n'
+            exit 1
+          fi
+          cp -a "$source_dir" "$target_dir"
+          required_files=(
+            "$target_dir/pcsx2/VMManager.h"
+            "$target_dir/pcsx2/Achievements.cpp"
+            "$target_dir/pcsx2/Achievements.h"
+            "$target_dir/pcsx2/Host.cpp"
+            "$target_dir/3rdparty/libs/libjpeg.a"
+            "$target_dir/3rdparty/libs/libpng16.a"
+            "$target_dir/3rdparty/libs/libpcap.a"
+            "$target_dir/3rdparty/libs/libcrypto.a"
+            "$target_dir/3rdparty/libs/libssl.a"
+            "$target_dir/3rdparty/libs/libnghttp2.a"
+            "$target_dir/3rdparty/libs/libcurl.a"
+            "app/src/main/cpp/ARM_ANDROID/third_party/oaknut/include/oaknut/oaknut.hpp"
+          )
+          for file in "${required_files[@]}"; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::Required upstream file missing after checkout/copy: $file"
+              ls -la "$(dirname "$file")" || true
+              exit 1
+            fi
+            echo "Verified: $file"
           done
-          test -f app/src/main/cpp/ARM_ANDROID/third_party/oaknut/include/oaknut/oaknut.hpp
-          cd app/src/main/cpp/PCSX2
-          test -f pcsx2/Achievements.cpp
-          test -f pcsx2/Achievements.h
-          test -f pcsx2/Host.cpp
           echo "PCSX2 source tree and required Android dependencies validated."
 
       - name: Build 4 KiB page-size native core
