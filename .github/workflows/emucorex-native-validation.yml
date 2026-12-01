@@ -176,7 +176,7 @@ jobs:
 
       - name: Build 16 KiB page-size native core
         working-directory: upstream/EmuCoreX
-        run: ./gradlew --no-daemon --stacktrace :app:buildEmucore16k
+        run: bash ./gradlew --no-daemon --stacktrace :app:buildEmucore16k
 
       - name: Collect native libraries
         working-directory: upstream/EmuCoreX
