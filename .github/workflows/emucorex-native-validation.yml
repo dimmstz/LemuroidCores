@@ -89,6 +89,8 @@ jobs:
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
 
       - name: Normalize the upstream PCSX2 directory case
         working-directory: upstream/EmuCoreX
