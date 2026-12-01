@@ -184,8 +184,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p native-artifacts
-          core4k="$(find app/build/.cxx -type f -name 'libemucore_4k.so' -print -quit)"
-          test -n "$core4k"
+          # AGP's externalNativeBuild output lives under app/.cxx (not app/build/.cxx).
+          # Search the module tree so the collection step follows AGP's actual layout.
+          mapfile -t core4k_candidates < <(find app -type f -name 'libemucore_4k.so' -print)
+          if [[ "${#core4k_candidates[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one 4 KiB core, found ${#core4k_candidates[@]}."
+            printf '%s\\n' "${core4k_candidates[@]}"
+            find app -type f -name 'libemucore*.so' -print || true
+            exit 1
+          fi
+          core4k="${core4k_candidates[0]}"
           core16k="app/build/native-secondary/16k/obj/arm64-v8a/libemucore_16k.so"
           test -f "$core16k"
           cp "$core4k" native-artifacts/
