@@ -184,20 +184,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p native-artifacts
-          # AGP's externalNativeBuild output lives under app/.cxx (not app/build/.cxx).
-          # Search the module tree so the collection step follows AGP's actual layout.
-          mapfile -t core4k_candidates < <(find app -type f -name 'libemucore_4k.so' -print)
-          if [[ "${#core4k_candidates[@]}" -ne 1 ]]; then
-            echo "::error::Expected exactly one 4 KiB core, found ${#core4k_candidates[@]}."
-            printf '%s\\n' "${core4k_candidates[@]}"
+          # AGP may materialize the same 4 KiB library in both CMake and CXX
+          # intermediates. Accept duplicates only when their bytes are identical.
+          mapfile -t core4k_candidates < <(find app/build -type f -name 'libemucore_4k.so' -print | sort)
+          if [[ "${#core4k_candidates[@]}" -lt 1 ]]; then
+            echo "::error::No 4 KiB EmuCoreX library was produced."
             find app -type f -name 'libemucore*.so' -print || true
             exit 1
           fi
           core4k="${core4k_candidates[0]}"
+          for candidate in "${core4k_candidates[@]:1}"; do
+            if ! cmp --silent "$core4k" "$candidate"; then
+              echo "::error::4 KiB library outputs differ: $core4k and $candidate"
+              sha256sum "$core4k" "$candidate"
+              exit 1
+            fi
+          done
           core16k="app/build/native-secondary/16k/obj/arm64-v8a/libemucore_16k.so"
           test -f "$core16k"
-          cp "$core4k" native-artifacts/
-          cp "$core16k" native-artifacts/
+          cp "$core4k" native-artifacts/libemucore_4k.so
+          cp "$core16k" native-artifacts/libemucore_16k.so
           file native-artifacts/*.so
           sha256sum native-artifacts/*.so
           ls -lh native-artifacts/
