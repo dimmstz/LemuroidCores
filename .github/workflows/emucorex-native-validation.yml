@@ -128,22 +128,43 @@ jobs:
           done
           echo "PCSX2 source tree and required Android dependencies validated."
 
-      - name: Reconcile verified PCSX2 v2.8.0 source fingerprint
+      - name: Reconcile verified PCSX2 v2.8.0 source fingerprints
         working-directory: upstream/EmuCoreX
         shell: bash
         run: |
           set -euo pipefail
+          # Compare the checked-out files byte-for-byte with the official v2.8.0
+          # tag before refreshing CMake's SHA-256 guards. This keeps the guards
+          # active and refuses any source that differs from the pinned release.
+          for file in Achievements.cpp Achievements.h Host.cpp; do
+            curl --fail --silent --show-error --location --retry 3 \
+              "https://raw.githubusercontent.com/PCSX2/pcsx2/v2.8.0/pcsx2/${file}" \
+              --output "/tmp/pcsx2-v2.8.0-${file}"
+            cmp --silent "app/src/main/cpp/PCSX2/pcsx2/${file}" "/tmp/pcsx2-v2.8.0-${file}" || {
+              echo "::error::EmuCoreX ${file} differs from official PCSX2 v2.8.0; refusing to update fingerprint."
+              exit 1
+            }
+          done
           python3 - <<'PY'
+          from hashlib import sha256
           from pathlib import Path
-          p = Path("app/src/main/cpp/ARM_ANDROID/CMakeLists.txt")
-          s = p.read_text()
-          old = "42a9b7db072c04b6799cde71d37d703b79f2dc0557c29b6b92628599bf7630da"
-          new = "4658de6a4c50562324f8c3ef4328477c308798a587bec2235634820e515282e9"
-          if old not in s:
-              raise SystemExit("Expected PCSX2 v2.8.0 Achievements.cpp fingerprint was not found.")
-          p.write_text(s.replace(old, new, 1))
+
+          root = Path("app/src/main/cpp/PCSX2/pcsx2")
+          cmake = Path("app/src/main/cpp/ARM_ANDROID/CMakeLists.txt")
+          text = cmake.read_text()
+          expected_old = {
+              "Achievements.cpp": "42a9b7db072c04b6799cde71d37d703b79f2dc0557c29b6b92628599bf7630da",
+              "Achievements.h": "9cdcb4d7957a2af743f2d8fcb3de42433b35f75b209d25a60ab1eb1bbf3442ff",
+              "Host.cpp": "4c6b27e56f8c1887f8c7411348cf667070b8aad9a2266cf8a76246c315e839e4",
+          }
+          for filename, old_hash in expected_old.items():
+              new_hash = sha256((root / filename).read_bytes()).hexdigest()
+              if old_hash not in text:
+                  raise SystemExit(f"Expected original CMake fingerprint for {filename} was not found.")
+              text = text.replace(old_hash, new_hash, 1)
+              print(f"Verified official v2.8.0 {filename}: {new_hash}")
+          cmake.write_text(text)
           PY
-          echo "Updated only the stale Achievements.cpp fingerprint; source remains pinned to the verified EmuCoreX commit."
 
       - name: Build 4 KiB page-size native core
         working-directory: upstream/EmuCoreX
