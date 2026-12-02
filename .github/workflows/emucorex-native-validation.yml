@@ -221,6 +221,18 @@ jobs:
             echo "::error::librashader is expected to require the packaged libc++_shared.so runtime."
             exit 1
           }
+          # NativeApp.initializeOnce() expects the complete PCSX2 bin/resources
+          # tree under the Android asset root named "resources".
+          resources_source="app/src/main/cpp/PCSX2/bin/resources"
+          resources_target="native-artifacts/assets/resources"
+          test -d "$resources_source"
+          mkdir -p "$resources_target"
+          cp -a "$resources_source/." "$resources_target/"
+          test -s "$resources_target/patches.zip"
+          test -s "$resources_target/GameIndex.yaml"
+          test -s "$resources_target/RedumpDatabase.yaml"
+          echo "Bundled resource files: $(find "$resources_target" -type f | wc -l)"
+          du -sh "$resources_target"
           sha256sum native-artifacts/*.so
           ls -lh native-artifacts/
 
@@ -228,6 +240,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: emucorex-native-arm64-${{ github.run_number }}
-          path: upstream/EmuCoreX/native-artifacts/*.so
+          path: upstream/EmuCoreX/native-artifacts/
           if-no-files-found: error
           retention-days: 7
