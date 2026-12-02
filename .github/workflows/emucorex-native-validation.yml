@@ -178,33 +178,49 @@ jobs:
         working-directory: upstream/EmuCoreX
         run: bash ./gradlew --no-daemon --stacktrace :app:buildEmucore16k
 
-      - name: Collect native libraries
+      - name: Collect native libraries and runtime dependencies
         working-directory: upstream/EmuCoreX
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p native-artifacts
-          # AGP may materialize the same 4 KiB library in both CMake and CXX
-          # intermediates. Accept duplicates only when their bytes are identical.
-          mapfile -t core4k_candidates < <(find app/build -type f -name 'libemucore_4k.so' -print | sort)
-          if [[ "${#core4k_candidates[@]}" -lt 1 ]]; then
-            echo "::error::No 4 KiB EmuCoreX library was produced."
-            find app -type f -name 'libemucore*.so' -print || true
-            exit 1
-          fi
-          core4k="${core4k_candidates[0]}"
-          for candidate in "${core4k_candidates[@]:1}"; do
-            if ! cmp --silent "$core4k" "$candidate"; then
-              echo "::error::4 KiB library outputs differ: $core4k and $candidate"
-              sha256sum "$core4k" "$candidate"
+
+          copy_verified_unique() {
+            local filename="$1"
+            local destination="native-artifacts/$filename"
+            mapfile -t candidates < <(find app/build -type f -name "$filename" -print | sort)
+            if [[ "${#candidates[@]}" -lt 1 ]]; then
+              echo "::error::Required native runtime library was not produced: $filename"
+              find app/build -type f -name '*.so' -print | sort | tail -100 || true
               exit 1
             fi
-          done
-          core16k="app/build/native-secondary/16k/obj/arm64-v8a/libemucore_16k.so"
-          test -f "$core16k"
-          cp "$core4k" native-artifacts/libemucore_4k.so
-          cp "$core16k" native-artifacts/libemucore_16k.so
+            local source="${candidates[0]}"
+            for candidate in "${candidates[@]:1}"; do
+              if ! cmp --silent "$source" "$candidate"; then
+                echo "::error::Conflicting outputs for $filename: $source and $candidate"
+                sha256sum "$source" "$candidate"
+                exit 1
+              fi
+            done
+            cp "$source" "$destination"
+            echo "Collected $filename from $source"
+          }
+
+          # Both page-size variants are built, but the Rust shader bridge and
+          # libc++ runtime are shared dependencies and must ship with the core.
+          copy_verified_unique libemucore_4k.so
+          copy_verified_unique libemucore_16k.so
+          copy_verified_unique liblibrashader_capi.so
+          copy_verified_unique libc++_shared.so
+
           file native-artifacts/*.so
+          readelf -d native-artifacts/libemucore_4k.so | grep NEEDED
+          readelf -d native-artifacts/libemucore_16k.so | grep NEEDED
+          readelf -d native-artifacts/liblibrashader_capi.so | grep NEEDED
+          readelf -d native-artifacts/liblibrashader_capi.so | grep -q 'Shared library: \\[libc++_shared.so\\]' || {
+            echo "::error::librashader is expected to require the packaged libc++_shared.so runtime."
+            exit 1
+          }
           sha256sum native-artifacts/*.so
           ls -lh native-artifacts/
 
