@@ -217,7 +217,7 @@ jobs:
           readelf -d native-artifacts/libemucore_4k.so | grep NEEDED
           readelf -d native-artifacts/libemucore_16k.so | grep NEEDED
           readelf -d native-artifacts/liblibrashader_capi.so | grep NEEDED
-          readelf -d native-artifacts/liblibrashader_capi.so | grep -q 'Shared library: \\[libc++_shared.so\\]' || {
+          readelf -d native-artifacts/liblibrashader_capi.so | grep -Fq 'Shared library: [libc++_shared.so]' || {
             echo "::error::librashader is expected to require the packaged libc++_shared.so runtime."
             exit 1
           }
